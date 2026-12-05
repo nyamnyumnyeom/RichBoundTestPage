@@ -1,0 +1,29 @@
+name: 건의사항
+description: 새로운 기능이나 개선 아이디어를 제안해 주세요.
+title: '[건의] '
+body:
+  - type: markdown
+    attributes:
+      value: '제보는 공개됩니다. 개인정보는 올리지 마세요.'
+  - type: input
+    id: subject
+    attributes:
+      label: 개선하고 싶은 기능 또는 규칙
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 제안 내용
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 개선이 필요한 이유
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 게임 버전 (선택)

@@ -1,0 +1,44 @@
+name: 버그 제보
+description: 플레이 중 발견한 문제를 알려주세요.
+title: '[버그] '
+body:
+  - type: markdown
+    attributes:
+      value: '제보는 공개됩니다. 개인정보나 접속 코드는 올리지 마세요.'
+  - type: input
+    id: version
+    attributes:
+      label: 게임 버전
+      placeholder: v0.xx
+    validations:
+      required: true
+  - type: dropdown
+    id: player-count
+    attributes:
+      label: 플레이 인원
+      options:
+        - '2인'
+        - '3인'
+        - '4인'
+        - 기타 또는 메뉴에서 발생
+    validations:
+      required: true
+  - type: textarea
+    id: bug
+    attributes:
+      label: 발생한 문제
+      description: 실제 발생한 상황과 예상한 동작을 설명해 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법
+      placeholder: '1. 게임 시작  2. ...'
+    validations:
+      required: true
+  - type: textarea
+    id: attachment
+    attributes:
+      label: 스크린샷 또는 추가 정보
+      description: 개인 정보가 없는 이미지나 영상만 첨부해 주세요.
