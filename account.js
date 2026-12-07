@@ -8,6 +8,7 @@ const redirect=new URL('account.html',location.href).origin+new URL('account.htm
 const permissions={can_play:'게임 접속',can_download:'다운로드',can_friend_match:'친구 대전',can_normal_match:'일반전',can_ranked_match:'래더',can_chat:'채팅 / 이모티콘',can_leaderboard:'리더보드',can_dev_build:'개발 빌드'};
 const settings={force_update:'필수 업데이트',maintenance:'점검 모드',downloads_enabled:'다운로드',friend_match_enabled:'친구 대전',normal_match_enabled:'일반전',ranked_match_enabled:'래더'};
 const states={pending:'승인 대기',approved:'승인 완료',rejected:'승인 거절',suspended:'기간 정지',banned:'영구 정지'};
+const MEMBER_PAGE_SIZE=10;
 let mode='login',current=null,rows=[],page=0,total=0,epoch=0,recovering=false,verificationEmail='';
 const adminView=new URLSearchParams(location.search).get('view')==='admin';
 const isAdmin=m=>!!(m&&m.role==='admin'&&m.status==='approved'&&m.email_verified);
@@ -61,8 +62,8 @@ memberDialog.addEventListener('cancel',e=>{e.preventDefault();closeMemberDialog(
 function renderMembers(){
  const search=$('memberSearch').value.trim().toLowerCase(),list=$('memberList');
  list.replaceChildren();
- $('memberCount').textContent='전체 '+total+'명 · '+(page+1)+'페이지 (현재 페이지 검색)';
- $('previous').disabled=page===0;$('next').disabled=(page+1)*30>=total;
+ $('memberCount').textContent='전체 '+total+'명 · '+(page+1)+'/'+Math.max(1,Math.ceil(total/MEMBER_PAGE_SIZE))+'페이지 (현재 페이지 검색)';
+ $('previous').disabled=page===0;$('next').disabled=(page+1)*MEMBER_PAGE_SIZE>=total;
  const header=element('div',undefined,'member-table-head');
  header.append(element('span','닉네임'),element('span','이메일'),element('span','관리'));
  list.append(header);
@@ -132,8 +133,8 @@ async function openMemberDialog(id){
   body.append(form);
  }catch(err){if(request===memberDialogRequest){body.replaceChildren();msg.textContent='조회 실패: '+(err?.message||String(err));}}
 }
-async function loadMembers(){if(current?.role!=='admin')return;const tick=epoch;const {data,error,count}=await sb.from('rb_members').select('*',{count:'exact'}).order('created_at',{ascending:false}).range(page*30,page*30+29);if(error)throw error;if(tick!==epoch||current?.role!=='admin')return;rows=data;total=count??0;renderMembers();}
-$('memberSearch').oninput=renderMembers;$('reloadMembers').onclick=()=>busy($('reloadMembers'),loadMembers);$('previous').onclick=()=>{if(page>0){page--;busy($('previous'),loadMembers);}};$('next').onclick=()=>{if((page+1)*30<total){page++;busy($('next'),loadMembers);}};
+async function loadMembers(){if(current?.role!=='admin')return;const tick=epoch;const {data,error,count}=await sb.from('rb_members').select('*',{count:'exact'}).order('created_at',{ascending:false}).range(page*MEMBER_PAGE_SIZE,(page+1)*MEMBER_PAGE_SIZE-1);if(error)throw error;if(tick!==epoch||current?.role!=='admin')return;rows=data;total=count??0;renderMembers();}
+$('memberSearch').oninput=renderMembers;$('reloadMembers').onclick=()=>busy($('reloadMembers'),loadMembers);$('previous').onclick=()=>{if(page>0){page--;busy($('previous'),loadMembers);}};$('next').onclick=()=>{if((page+1)*MEMBER_PAGE_SIZE<total){page++;busy($('next'),loadMembers);}};
 async function loadSettings(){const {data,error}=await sb.from('rb_game_settings').select('*').eq('id',1).single();if(error)throw error;$('latest_version').value=data.latest_version;$('minimum_version').value=data.minimum_version;$('message').value=data.message;$('settingChecks').replaceChildren(...Object.entries(settings).map(([k,v])=>checkbox(k,v,data[k])));}
 $('settingsForm').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{const patch={latest_version:$('latest_version').value.trim(),minimum_version:$('minimum_version').value.trim(),message:$('message').value};for(const c of $('settingChecks').querySelectorAll('input'))patch[c.name]=c.checked;const {data,error}=await sb.from('rb_game_settings').update(patch).eq('id',1).select('id').single();if(error||!data)throw error||Error('저장 권한이 없습니다.');notice('운영 설정 DB 저장 완료. 기존 version.json에는 아직 반영되지 않습니다.');});};
 $('auditRefresh').onclick=()=>busy($('auditRefresh'),async()=>{const {data,error}=await sb.from('rb_admin_audit').select('actor_id,target_table,target_id,created_at,before_data,after_data').order('created_at',{ascending:false}).limit(30);if(error)throw error;const list=$('auditList');list.replaceChildren();for(const x of data){const d=element('details'),s=element('summary',new Date(x.created_at).toLocaleString()+' · '+x.target_table+' · '+x.target_id);const changes=Object.keys(x.after_data).filter(k=>k!=='updated_at'&&JSON.stringify(x.before_data[k])!==JSON.stringify(x.after_data[k]));d.append(s,element('p','관리자: '+(x.actor_id||'DB 관리자'),'small'));for(const k of changes)d.append(element('p',k+': '+String(x.before_data[k])+' → '+String(x.after_data[k]),'small'));list.append(d);}});
