@@ -16,3 +16,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .account #authForm{gap:15px}
 .account #authForm #submitAuth{margin-top:8px}
 @media(max-width:680px){nav{justify-content:flex-start;gap:5px;padding:10px 0}nav a{padding:8px 10px;font-size:13px}.account .auth-tabs{gap:8px}.account .auth-tabs .button{flex:1 1 100px;padding:10px 8px;font-size:13px}}
+
+/* GitHub release download statistics */
+.build-download-count{font-size:13px;color:var(--gold);font-weight:750;line-height:1.5}
+.assets>.build-download-count{flex:0 0 100%;margin:0 0 2px}
+.asset-item{display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:100%;min-width:0}
+.asset-item .button{max-width:100%}
+.asset-download-count{padding:0 2px}
+.update-card summary .build-download-count{margin-top:4px}
