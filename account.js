@@ -29,6 +29,7 @@ function element(tag,text,cls){const x=document.createElement(tag);if(text!==und
 function clearAdmin(){show('admin',false);$('memberList').replaceChildren();$('auditList').replaceChildren();rows=[];total=0;page=0;}
 async function refresh(){const tick=++epoch;current=null;clearAdmin();show('member',false);show('guest',false);if(recovering){show('recovery',true);return;}show('recovery',false);
 try{const {data:{session}}=await sb.auth.getSession();if(tick!==epoch)return;
+const nav=$('accountNav'),heading=$('accountHeading');if(nav)nav.textContent=session?.user?'마이페이지':'로그인 / 회원가입';if(heading)heading.textContent=session?.user?'마이페이지':'RichBound 통합 계정';
 if(!session){show('guest',true);notice('로그인하거나 회원가입해 주세요.');return;}
 const {data:{user},error:authError}=await sb.auth.getUser();if(tick!==epoch)return;if(authError||!user)throw authError||Error('세션이 만료되었습니다.');
 const {data,error}=await sb.from('rb_members').select('*').eq('id',user.id).single();if(tick!==epoch)return;if(error)throw error;
