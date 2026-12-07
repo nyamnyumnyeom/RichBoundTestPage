@@ -28,13 +28,3 @@ $('search').addEventListener('input',renderUpdates);
 async function load(){if(demo){$('previewNotice').hidden=false;releases=[{tag_name:'v0.50',name:'v0.50 · 테스트 업데이트 예시',published_at:'2026-12-05T00:00:00Z',prerelease:true,body:'[개선 사항]\n• 게임 UI 개선\n• 증강 선택 화면 개선\n\n[버그 수정]\n• 테스트용 예시 문구입니다.',assets:[{name:'RichBound-v0.50-Windows.zip',state:'uploaded',size:120000000,browser_download_url:'https://example.com/preview.zip'}]},{tag_name:'v0.49',name:'v0.49 · 이전 업데이트 예시',published_at:'2026-12-03T00:00:00Z',body:'• 이전 버전의 변경 사항을 이곳에서 확인할 수 있습니다.',assets:[]}];}else if(!base){problem='GitHub 저장소가 아직 연결되지 않았습니다.';}else{try{const res=await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=100`,{headers:{Accept:'application/vnd.github+json'},cache:'no-cache',signal:AbortSignal.timeout(12000)});if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json();if(!Array.isArray(data))throw new Error('Invalid response');releases=data.filter(r=>!r.draft).sort((a,b)=>new Date(b.published_at||b.created_at)-new Date(a.published_at||a.created_at));}catch(e){problem='배포 정보를 불러오지 못했습니다. GitHub 저장소에서 직접 확인하거나 잠시 후 다시 접속해 주세요.';}}renderHome();renderUpdates();}
 load();
 
-/* Keep account navigation synchronized with the shared Supabase session. */
-(() => {
- const link=document.getElementById('accountNav');
- if(!link||!window.supabase)return;
- const client=window.supabase.createClient('https://wgleznigipgtksrefgic.supabase.co','sb_publishable_1Flf96eGPQRdLQUNXSvIfA_YON7dPVA',{auth:{flowType:'implicit',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
- const adminLink=document.getElementById('adminNav');let seq=0;
- const render=async session=>{const n=++seq;link.textContent=session?.user?'마이페이지':'로그인 / 회원가입';if(!adminLink)return;adminLink.hidden=true;if(!session?.user)return;try{const {data,error}=await client.from('rb_members').select('role,status,email_verified').eq('id',session.user.id).single();if(n===seq&&!error)adminLink.hidden=!(data.role==='admin'&&data.status==='approved'&&data.email_verified);}catch{if(n===seq)adminLink.hidden=true;}};
- client.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>render(session),0);});
- window.addEventListener('pageshow',event=>{if(event.persisted)client.auth.getSession().then(({data,error})=>render(error?null:data.session)).catch(()=>render(null));});
-})();
