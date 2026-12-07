@@ -1,0 +1,64 @@
+'use strict';
+(() => {
+const $=id=>document.getElementById(id), show=(id,value)=>{$(id).hidden=!value;};
+const notice=t=>{$('notice').textContent=t;};
+if(!window.supabase){notice('계정 서버 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');return;}
+const sb=window.supabase.createClient('https://wgleznigipgtksrefgic.supabase.co','sb_publishable_1Flf96eGPQRdLQUNXSvIfA_YON7dPVA',{auth:{flowType:'implicit',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+const redirect=new URL('account.html',location.href).origin+new URL('account.html',location.href).pathname;
+const permissions={can_play:'게임 접속',can_download:'다운로드',can_friend_match:'친구 대전',can_normal_match:'일반전',can_ranked_match:'래더',can_chat:'채팅 / 이모티콘',can_leaderboard:'리더보드',can_dev_build:'개발 빌드'};
+const settings={force_update:'필수 업데이트',maintenance:'점검 모드',downloads_enabled:'다운로드',friend_match_enabled:'친구 대전',normal_match_enabled:'일반전',ranked_match_enabled:'래더'};
+const states={pending:'승인 대기',approved:'승인 완료',rejected:'승인 거절',suspended:'기간 정지',banned:'영구 정지'};
+let mode='login',current=null,rows=[],page=0,total=0,epoch=0,recovering=false;
+const fail=e=>notice('처리 실패: '+(e?.message||String(e)));
+function setMode(m){mode=m;const signup=m==='signup',reset=m==='reset';show('nickLabel',signup);show('confirmLabel',signup);show('agreeLabel',signup);show('privacy',signup);show('passLabel',!reset);$('nickname').required=signup;$('confirmPassword').required=signup;$('agree').required=signup;$('password').required=!reset;$('password').autocomplete=signup?'new-password':'current-password';$('password').minLength=signup?8:1;$('password').value='';$('confirmPassword').value='';$('formTitle').textContent=$('submitAuth').textContent={login:'로그인',signup:'회원가입',reset:'비밀번호 재설정 메일 발송'}[m];}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+async function busy(button,fn){button.disabled=true;try{await fn();}catch(e){fail(e);}finally{button.disabled=false;}}
+$('authForm').onsubmit=e=>{e.preventDefault();busy($('submitAuth'),async()=>{
+const email=$('email').value.trim(),password=$('password').value;
+if(mode==='signup'){
+if(password!==$('confirmPassword').value)throw Error('비밀번호가 일치하지 않습니다.');
+const nickname=$('nickname').value.trim();if(!nickname)throw Error('닉네임을 입력해 주세요.');
+const {error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:redirect,data:{nickname,playtest_terms:'v1',playtest_terms_accepted:true}}});
+if(error)throw error;notice('가입 요청을 처리했습니다. 받은편지함에서 인증 메일을 확인해 주세요.');setMode('login');
+}else if(mode==='reset'){const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:redirect});if(error)throw error;notice('비밀번호 재설정 메일을 요청했습니다.');}
+else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;$('password').value='';await refresh();}
+});};
+$('resend').onclick=()=>busy($('resend'),async()=>{if(!$('email').reportValidity())return;const {error}=await sb.auth.resend({type:'signup',email:$('email').value.trim(),options:{emailRedirectTo:redirect}});if(error)throw error;notice('인증 메일을 다시 요청했습니다.');});
+$('recoveryForm').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{const {error}=await sb.auth.updateUser({password:$('newPassword').value});if(error)throw error;recovering=false;show('recovery',false);$('newPassword').value='';await sb.auth.signOut();notice('비밀번호를 변경했습니다. 다시 로그인하세요.');});};
+function element(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;}
+function clearAdmin(){show('admin',false);$('memberList').replaceChildren();$('auditList').replaceChildren();rows=[];total=0;page=0;}
+async function refresh(){const tick=++epoch;current=null;clearAdmin();show('member',false);show('guest',false);if(recovering){show('recovery',true);return;}show('recovery',false);
+try{const {data:{session}}=await sb.auth.getSession();if(tick!==epoch)return;
+if(!session){show('guest',true);notice('로그인하거나 회원가입해 주세요.');return;}
+const {data:{user},error:authError}=await sb.auth.getUser();if(tick!==epoch)return;if(authError||!user)throw authError||Error('세션이 만료되었습니다.');
+const {data,error}=await sb.from('rb_members').select('*').eq('id',user.id).single();if(tick!==epoch)return;if(error)throw error;
+current=data;show('member',true);$('memberName').textContent=data.nickname;$('memberEmail').textContent=data.email;$('memberStatus').textContent=(data.email_verified?'이메일 인증 완료':'이메일 미인증')+' · '+states[data.status]+(data.role==='admin'?' · 관리자':'');$('memberReason').textContent=data.restriction_reason||'';$('memberPerms').replaceChildren(...Object.entries(permissions).map(([k,v])=>element('p',v+' : '+(data.status==='approved'&&data.email_verified&&data[k]?'허용':'제한'),'small')));
+notice(data.status==='approved'?'계정 권한을 확인했습니다.':states[data.status]+' 상태입니다.');
+if(data.role==='admin'&&data.status==='approved'&&data.email_verified){show('admin',true);await Promise.all([loadMembers(),loadSettings()]);}
+}catch(e){if(tick!==epoch)return;show('member',true);$('memberName').textContent='계정 정보 확인 실패';$('memberEmail').textContent='';$('memberStatus').textContent='';$('memberReason').textContent='';$('memberPerms').replaceChildren();fail(e);}}
+$('logout').onclick=()=>busy($('logout'),async()=>{const {error}=await sb.auth.signOut();if(error)throw error;await refresh();});$('refresh').onclick=()=>busy($('refresh'),refresh);
+function checkbox(key,label,checked){const l=element('label',undefined,'check'),c=element('input');c.type='checkbox';c.name=key;c.checked=!!checked;l.append(c,document.createTextNode(label));return l;}
+function renderMembers(){const search=$('memberSearch').value.trim().toLowerCase();const list=$('memberList');list.replaceChildren();$('memberCount').textContent='전체 '+total+'명 · '+(page+1)+'페이지 (현재 페이지 검색)';$('previous').disabled=page===0;$('next').disabled=(page+1)*30>=total;
+for(const m of rows.filter(x=>[x.email,x.nickname,x.id].some(s=>String(s).toLowerCase().includes(search)))){
+const card=element('article',undefined,'member');card.append(element('h3',m.nickname+' · '+states[m.status]),element('p',m.email+' · '+(m.email_verified?'인증 완료':'미인증'),'small'),element('p',m.id,'muted small'));
+if(m.role==='admin'){card.append(element('p','관리자 계정 · 홈페이지에서 변경할 수 없음'));list.append(card);continue;}
+const form=element('form');const status=element('select');for(const [k,v] of Object.entries(states)){const option=element('option',v);option.value=k;status.append(option);}status.value=m.status;
+const statusLabel=element('label','계정 상태');statusLabel.append(status);const grid=element('div',undefined,'permission-grid');for(const [k,v] of Object.entries(permissions))grid.append(checkbox(k,v,m[k]));
+const until=element('input');until.type='datetime-local';if(m.suspension_until){const d=new Date(m.suspension_until);until.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+const untilLabel=element('label','정지 해제 시각 (현지 시간)');untilLabel.append(until);
+const reason=element('textarea');reason.maxLength=1000;reason.value=m.restriction_reason||'';const reasonLabel=element('label','제한 사유 (회원에게 표시)');reasonLabel.append(reason);
+const approve=element('button','기본 권한으로 승인','button secondary');approve.type='button';approve.disabled=!m.email_verified;approve.onclick=()=>{status.value='approved';for(const c of grid.querySelectorAll('input'))c.checked=c.name!=='can_dev_build';until.value='';reason.value='';};
+const save=element('button','변경사항 저장','button');save.type='submit';
+form.append(statusLabel,grid,untilLabel,reasonLabel,approve,save);
+form.onsubmit=e=>{e.preventDefault();busy(save,async()=>{if(status.value==='approved'&&!m.email_verified)throw Error('이메일 인증이 완료된 회원만 승인할 수 있습니다.');if(status.value==='suspended'&&(!until.value||new Date(until.value)<=new Date()))throw Error('미래의 정지 해제 시각을 지정하세요.');
+const patch={status:status.value,suspension_until:status.value==='suspended'?new Date(until.value).toISOString():null,restriction_reason:reason.value};for(const c of grid.querySelectorAll('input'))patch[c.name]=c.checked;
+const {data,error}=await sb.from('rb_members').update(patch).eq('id',m.id).select('id').single();if(error||!data)throw error||Error('변경 권한이 없습니다.');await loadMembers();notice('회원 권한을 저장했습니다.');});};card.append(form);list.append(card);}
+}
+async function loadMembers(){if(current?.role!=='admin')return;const tick=epoch;const {data,error,count}=await sb.from('rb_members').select('*',{count:'exact'}).order('created_at',{ascending:false}).range(page*30,page*30+29);if(error)throw error;if(tick!==epoch||current?.role!=='admin')return;rows=data;total=count??0;renderMembers();}
+$('memberSearch').oninput=renderMembers;$('reloadMembers').onclick=()=>busy($('reloadMembers'),loadMembers);$('previous').onclick=()=>{if(page>0){page--;busy($('previous'),loadMembers);}};$('next').onclick=()=>{if((page+1)*30<total){page++;busy($('next'),loadMembers);}};
+async function loadSettings(){const {data,error}=await sb.from('rb_game_settings').select('*').eq('id',1).single();if(error)throw error;$('latest_version').value=data.latest_version;$('minimum_version').value=data.minimum_version;$('message').value=data.message;$('settingChecks').replaceChildren(...Object.entries(settings).map(([k,v])=>checkbox(k,v,data[k])));}
+$('settingsForm').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{const patch={latest_version:$('latest_version').value.trim(),minimum_version:$('minimum_version').value.trim(),message:$('message').value};for(const c of $('settingChecks').querySelectorAll('input'))patch[c.name]=c.checked;const {data,error}=await sb.from('rb_game_settings').update(patch).eq('id',1).select('id').single();if(error||!data)throw error||Error('저장 권한이 없습니다.');notice('운영 설정 DB 저장 완료. 기존 version.json에는 아직 반영되지 않습니다.');});};
+$('auditRefresh').onclick=()=>busy($('auditRefresh'),async()=>{const {data,error}=await sb.from('rb_admin_audit').select('actor_id,target_table,target_id,created_at,before_data,after_data').order('created_at',{ascending:false}).limit(30);if(error)throw error;const list=$('auditList');list.replaceChildren();for(const x of data){const d=element('details'),s=element('summary',new Date(x.created_at).toLocaleString()+' · '+x.target_table+' · '+x.target_id);const changes=Object.keys(x.after_data).filter(k=>k!=='updated_at'&&JSON.stringify(x.before_data[k])!==JSON.stringify(x.after_data[k]));d.append(s,element('p','관리자: '+(x.actor_id||'DB 관리자'),'small'));for(const k of changes)d.append(element('p',k+': '+String(x.before_data[k])+' → '+String(x.after_data[k]),'small'));list.append(d);}});
+const callbackError=new URLSearchParams(location.hash.slice(1)).get('error_description');sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')recovering=true;if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(()=>{refresh().then(()=>{if(callbackError)notice('인증 링크 오류: '+callbackError);});},0);});
+setMode('login');
+})();
