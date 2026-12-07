@@ -136,7 +136,36 @@ async function openMemberDialog(id){
 async function loadMembers(){if(current?.role!=='admin')return;const tick=epoch;const {data,error,count}=await sb.from('rb_members').select('*',{count:'exact'}).order('created_at',{ascending:false}).range(page*MEMBER_PAGE_SIZE,(page+1)*MEMBER_PAGE_SIZE-1);if(error)throw error;if(tick!==epoch||current?.role!=='admin')return;rows=data;total=count??0;renderMembers();}
 $('memberSearch').oninput=renderMembers;$('reloadMembers').onclick=()=>busy($('reloadMembers'),loadMembers);$('previous').onclick=()=>{if(page>0){page--;busy($('previous'),loadMembers);}};$('next').onclick=()=>{if((page+1)*MEMBER_PAGE_SIZE<total){page++;busy($('next'),loadMembers);}};
 async function loadSettings(){const {data,error}=await sb.from('rb_game_settings').select('*').eq('id',1).single();if(error)throw error;$('latest_version').value=data.latest_version;$('minimum_version').value=data.minimum_version;$('message').value=data.message;$('settingChecks').replaceChildren(...Object.entries(settings).map(([k,v])=>checkbox(k,v,data[k])));}
-$('settingsForm').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{const patch={latest_version:$('latest_version').value.trim(),minimum_version:$('minimum_version').value.trim(),message:$('message').value};for(const c of $('settingChecks').querySelectorAll('input'))patch[c.name]=c.checked;const {data,error}=await sb.from('rb_game_settings').update(patch).eq('id',1).select('id').single();if(error||!data)throw error||Error('저장 권한이 없습니다.');notice('운영 설정 DB 저장 완료. 기존 version.json에는 아직 반영되지 않습니다.');});};
+let settingsSaving=false;
+function versionStatus(text){$('versionSyncStatus').textContent=text;}
+async function syncVersionJson(){
+ const {data,error}=await sb.functions.invoke('sync-version-json',{body:{}});
+ if(error){let message=error.message;try{const response=error.context;if(response&&typeof response.json==='function'){const payload=await response.json();message=payload.error||message;}}catch{}throw Error(message);}
+ if(!data?.ok)throw Error(data?.error||'버전 동기화 실패');
+ versionStatus(data.unchanged?'version.json과 DB 설정이 일치합니다.':'version.json 반영 완료 · '+data.version+' · 커밋 '+String(data.commit||'').slice(0,7));
+ return data;
+}
+async function runVersionAction(button,save){
+ if(settingsSaving||!isAdmin(current))return;
+ settingsSaving=true;const retry=$('syncVersionButton'),submit=$('saveSettingsButton');retry.disabled=true;submit.disabled=true;
+ let dbSaved=false;
+ try{
+  if(save){
+   versionStatus('운영 설정 저장 중…');
+   const patch={latest_version:$('latest_version').value.trim(),minimum_version:$('minimum_version').value.trim(),message:$('message').value};
+   for(const c of $('settingChecks').querySelectorAll('input'))patch[c.name]=c.checked;
+   const {data,error}=await sb.from('rb_game_settings').update(patch).eq('id',1).select('id').single();
+   if(error||!data)throw error||Error('저장 권한이 없습니다.');
+   dbSaved=true;
+  }
+  versionStatus('GitHub version.json 동기화 중…');
+  await syncVersionJson();
+  notice(save?'운영 설정 및 version.json 저장 완료. GitHub Pages 배포 후 게임에 반영됩니다.':'version.json 동기화 완료.');
+ }catch(e){versionStatus((dbSaved?'DB 저장 완료 · GitHub 동기화 실패: ':'처리 실패: ')+(e?.message||String(e)));notice(dbSaved?'DB에는 저장되었습니다. GitHub 동기화를 다시 시도해 주세요.':'버전 설정 처리 실패. 아래 상태를 확인해 주세요.');}
+ finally{settingsSaving=false;retry.disabled=false;submit.disabled=false;}
+}
+$('settingsForm').onsubmit=e=>{e.preventDefault();runVersionAction(e.submitter,true);};
+$('syncVersionButton').onclick=()=>runVersionAction($('syncVersionButton'),false);
 $('auditRefresh').onclick=()=>busy($('auditRefresh'),async()=>{const {data,error}=await sb.from('rb_admin_audit').select('actor_id,target_table,target_id,created_at,before_data,after_data').order('created_at',{ascending:false}).limit(30);if(error)throw error;const list=$('auditList');list.replaceChildren();for(const x of data){const d=element('details'),s=element('summary',new Date(x.created_at).toLocaleString()+' · '+x.target_table+' · '+x.target_id);const changes=Object.keys(x.after_data).filter(k=>k!=='updated_at'&&JSON.stringify(x.before_data[k])!==JSON.stringify(x.after_data[k]));d.append(s,element('p','관리자: '+(x.actor_id||'DB 관리자'),'small'));for(const k of changes)d.append(element('p',k+': '+String(x.before_data[k])+' → '+String(x.after_data[k]),'small'));list.append(d);}});
 const callbackError=new URLSearchParams(location.hash.slice(1)).get('error_description');sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')recovering=true;if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY','USER_UPDATED'].includes(event))setTimeout(()=>{refresh().then(()=>{if(callbackError)notice('인증 링크 오류: '+callbackError);});},0);});
 setMode('login');
