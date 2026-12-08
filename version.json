@@ -1,6 +1,6 @@
 {
-  "latestVersion": "0.7.5",
-  "minimumVersion": "0.7.5",
+  "latestVersion": "0.8.0",
+  "minimumVersion": "0.8.0",
   "forceUpdate": true,
   "maintenance": false,
   "message": "테스트 버전입니다. 버그 제보 부탁"
