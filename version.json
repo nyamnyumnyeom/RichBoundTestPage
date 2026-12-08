@@ -2,6 +2,6 @@
   "latestVersion": "0.8.1",
   "minimumVersion": "0.8.1",
   "forceUpdate": true,
-  "maintenance": false,
+  "maintenance": true,
   "message": "테스트 버전입니다. 버그 제보 부탁드립니다. 홈페이지에서 최신버전을 받아보세요!"
 }
