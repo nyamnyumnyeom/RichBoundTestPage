@@ -98,6 +98,36 @@ async function openMemberDialog(id){
   const detail=element('div',undefined,'member-detail');
   detail.append(element('h3',m.nickname),element('p',m.email,'muted'),element('p','이메일 '+(m.email_verified?'인증 완료':'미인증')+' · '+states[m.status],'small'),element('p','회원 ID: '+m.id,'muted small'));
   body.append(detail);
+  const linkBox=element('div',undefined,'member-detail');
+  linkBox.append(element('h3','게임 계정 연동'));
+  const linkInfo=element('p','연동 정보를 불러오는 중입니다.','small');
+  const linkControls=element('div',undefined,'actions');linkBox.append(linkInfo,linkControls);body.append(linkBox);
+  const stillOpen=()=>request===memberDialogRequest&&tick===epoch&&memberDialog.open&&isAdmin(current);
+  async function loadLink(){
+   const {data:link,error:linkError}=await sb.from('rb_eos_records').select('eos_puid,linked_at,link_disabled_at,normal_wins,normal_losses,ladder_wins,ladder_losses,ladder_points,synced_at').eq('member_id',m.id).maybeSingle();
+   if(!stillOpen())return;
+   linkControls.replaceChildren();
+   if(linkError){linkInfo.textContent='연동 정보를 조회하지 못했습니다.';return;}
+   if(!link){linkInfo.textContent='아직 연결된 게임 계정이 없습니다.';return;}
+   linkInfo.textContent=(link.link_disabled_at?'일시 해제':'연동 정상')+' · ID: '+link.eos_puid;
+   linkControls.append(element('p','일반전 '+link.normal_wins+'승 '+link.normal_losses+'패 · 래더 '+link.ladder_wins+'승 '+link.ladder_losses+'패 · '+link.ladder_points+'P','small'));
+   if(link.linked_at)linkControls.append(element('p','연동: '+new Date(link.linked_at).toLocaleString('ko-KR'),'muted small'));
+   if(link.synced_at)linkControls.append(element('p','마지막 전적 동기화: '+new Date(link.synced_at).toLocaleString('ko-KR'),'muted small'));
+   linkControls.append(element('p','일시 해제는 기존 연동 ID와 전적을 보존하면서 다음 인증·전적 동기화를 제한합니다. 다른 ID로 재배정하거나 삭제하지 않습니다. 진행 중인 게임을 즉시 종료하지는 않습니다.','muted small'));
+   if(m.role==='admin')return;
+   const disabled=!link.link_disabled_at;
+   const button=element('button',disabled?'연동 일시 해제':'기존 연동 복원','button secondary');button.type='button';
+   button.onclick=async()=>{
+    if(!stillOpen())return;
+    if(!confirm(disabled?'기존 전적을 보존한 채 온라인 연동을 일시 해제하시겠습니까?':'기존 온라인 연동을 복원하시겠습니까?'))return;
+    const reason=prompt('관리 사유 (최대 500자)');
+    if(!reason?.trim()||reason.length>500||!stillOpen())return;
+    button.disabled=true;
+    try{const {data:ok,error}=await sb.rpc('rb_set_eos_link_state_088',{p_member:m.id,p_disabled:disabled,p_reason:reason.trim()});if(error||ok!==true)throw error||Error('연동 상태 변경 실패');if(stillOpen()){msg.textContent=disabled?'연동을 일시 해제했습니다. 기존 전적은 보존됩니다.':'기존 연동을 복원했습니다.';await loadLink();}}catch(e){if(stillOpen())msg.textContent='연동 상태를 변경하지 못했습니다. 권한과 서버 연결을 확인해 주세요.';}finally{button.disabled=false;}
+   };
+   linkControls.append(button);
+  }
+  void loadLink().catch(()=>{if(stillOpen())linkInfo.textContent='연동 정보 조회 실패';});
   if(m.role==='admin'){body.append(element('p','최고 관리자 계정은 홈페이지에서 권한을 변경할 수 없습니다.'));return;}
   const form=element('form');
   const status=element('select');
