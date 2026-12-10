@@ -104,19 +104,19 @@ async function openMemberDialog(id){
   const linkControls=element('div',undefined,'actions');linkBox.append(linkInfo,linkControls);body.append(linkBox);
   const stillOpen=()=>request===memberDialogRequest&&tick===epoch&&memberDialog.open&&isAdmin(current);
   async function loadLink(){
-   const {data:link,error:linkError}=await sb.from('rb_eos_records').select('eos_puid,linked_at,link_disabled_at,normal_wins,normal_losses,ladder_wins,ladder_losses,ladder_points,synced_at').eq('member_id',m.id).maybeSingle();
+   const {data:link,error:linkError}=await sb.from('rb_eos_records').select('eos_puid,linked_at,link_disabled_at,normal_wins,normal_losses,ladder_wins,ladder_losses,ladder_points,synced_at,account_mode_at').eq('member_id',m.id).maybeSingle();
    if(!stillOpen())return;
    linkControls.replaceChildren();
    if(linkError){linkInfo.textContent='연동 정보를 조회하지 못했습니다.';return;}
    if(!link){linkInfo.textContent='아직 연결된 게임 계정이 없습니다.';return;}
-   linkInfo.textContent=(link.link_disabled_at?'일시 해제':'연동 정상')+' · ID: '+link.eos_puid;
+   linkInfo.textContent=(link.link_disabled_at?'온라인 이용 제한':link.account_mode_at?'홈페이지 계정 인증':'기존 계정 연동')+' · 회원 ID: '+m.id;
    linkControls.append(element('p','일반전 '+link.normal_wins+'승 '+link.normal_losses+'패 · 래더 '+link.ladder_wins+'승 '+link.ladder_losses+'패 · '+link.ladder_points+'P','small'));
    if(link.linked_at)linkControls.append(element('p','연동: '+new Date(link.linked_at).toLocaleString('ko-KR'),'muted small'));
    if(link.synced_at)linkControls.append(element('p','마지막 전적 동기화: '+new Date(link.synced_at).toLocaleString('ko-KR'),'muted small'));
-   linkControls.append(element('p','일시 해제는 기존 연동 ID와 전적을 보존하면서 다음 인증·전적 동기화를 제한합니다. 다른 ID로 재배정하거나 삭제하지 않습니다. 진행 중인 게임을 즉시 종료하지는 않습니다.','muted small'));
+   linkControls.append(element('p','온라인 이용 제한은 기존 홈페이지 계정과 전적을 보존하면서 다음 온라인 인증 및 전적 제출을 제한합니다. 진행 중인 게임을 즉시 종료하지는 않습니다.','muted small'));
    if(m.role==='admin')return;
    const disabled=!link.link_disabled_at;
-   const button=element('button',disabled?'연동 일시 해제':'기존 연동 복원','button secondary');button.type='button';
+   const button=element('button',disabled?'온라인 이용 제한':'온라인 이용 복원','button secondary');button.type='button';
    button.onclick=async()=>{
     if(!stillOpen())return;
     if(!confirm(disabled?'기존 전적을 보존한 채 온라인 연동을 일시 해제하시겠습니까?':'기존 온라인 연동을 복원하시겠습니까?'))return;
