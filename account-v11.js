@@ -114,6 +114,45 @@ async function openMemberDialog(id){
    if(link.linked_at)linkControls.append(element('p','연동: '+new Date(link.linked_at).toLocaleString('ko-KR'),'muted small'));
    if(link.synced_at)linkControls.append(element('p','마지막 전적 동기화: '+new Date(link.synced_at).toLocaleString('ko-KR'),'muted small'));
    linkControls.append(element('p','온라인 이용 제한은 기존 홈페이지 계정과 전적을 보존하면서 다음 온라인 인증 및 전적 제출을 제한합니다. 진행 중인 게임을 즉시 종료하지는 않습니다.','muted small'));
+   const recordForm=element('form',undefined,'member-detail');
+   recordForm.append(element('h3','전적 / 경쟁전 점수 수정'));
+   if(!link.account_mode_at){
+    recordForm.append(element('p','최신 게임에 로그인하여 계정 방식으로 전환한 후 수정할 수 있습니다. 구버전 동기화로 전적이 덮어써지는 것을 방지합니다.','muted small'));
+   }else{
+    const fields=[['normal_wins','일반전 승리'],['normal_losses','일반전 패배'],['ladder_wins','경쟁전 승리'],['ladder_losses','경쟁전 패배'],['ladder_points','경쟁전 점수 (P)']];
+    const original=fields.map(([key])=>link[key]??0);
+    const inputs=fields.map(([key,label],i)=>{
+     const input=element('input');input.type='number';input.min='0';input.max='1000000000';input.step='1';input.required=true;input.value=String(original[i]);
+     const wrapper=element('label',label);wrapper.append(input);return {input,wrapper};
+    });
+    const recordGrid=element('div',undefined,'split');recordGrid.append(...inputs.map(x=>x.wrapper));
+    const tier=element('p','','small');
+    const updateTier=()=>{const p=inputs[4].input.valueAsNumber;tier.textContent=Number.isInteger(p)&&p>=0?'예상 티어: '+tierName(p):'점수를 입력하세요.';};
+    inputs[4].input.addEventListener('input',updateTier);updateTier();
+    const reason=element('textarea');reason.required=true;reason.maxLength=500;reason.placeholder='전적 수정 사유';
+    const reasonLabel=element('label','수정 사유 (관리 기록에 저장)');reasonLabel.append(reason);
+    const saveRecord=element('button','전적 저장','button');saveRecord.type='submit';
+    const resetRecord=element('button','전적 초기화 (0)','button secondary');resetRecord.type='button';
+    resetRecord.onclick=()=>{inputs.forEach(x=>x.input.value='0');updateTier();};
+    const recordActions=element('div',undefined,'actions');recordActions.append(resetRecord,saveRecord);
+    const recordStatus=element('p','진행 중인 경기의 전적 충돌을 피하려면 게임 종료 후 수정하세요.','muted small');recordStatus.setAttribute('role','status');
+    recordForm.append(recordGrid,tier,reasonLabel,recordActions,recordStatus);
+    recordForm.onsubmit=async e=>{
+     e.preventDefault();if(!stillOpen()||memberSaving)return;
+     const next=inputs.map(x=>x.input.valueAsNumber);
+     if(next.some(v=>!Number.isInteger(v)||v<0||v>1000000000)||!reason.value.trim()){recordStatus.textContent='0 이상 정수와 변경 사유를 입력하세요.';return;}
+     if(next.every((v,i)=>v===original[i])){recordStatus.textContent='변경된 전적이 없습니다.';return;}
+     if(!confirm(m.nickname+' 회원의 전적을 변경하시겠습니까?'))return;
+     memberSaving=true;saveRecord.disabled=true;resetRecord.disabled=true;$('closeMemberDialog').disabled=true;
+     try{
+      const {data:ok,error}=await sb.rpc('rb_admin_edit_record',{p_member:m.id,p_expected:original,p_expected_at:link.synced_at,p_record:next,p_reason:reason.value.trim()});
+      if(error||ok!==true)throw error||Error('전적 저장 실패');
+      if(stillOpen()){msg.textContent='전적을 DB에 저장했습니다.';await loadLink();}
+     }catch(err){if(stillOpen())recordStatus.textContent='저장 실패: '+(err?.message||String(err));}
+     finally{memberSaving=false;saveRecord.disabled=false;resetRecord.disabled=false;$('closeMemberDialog').disabled=false;}
+    };
+   }
+   linkControls.append(recordForm);
    if(m.role==='admin')return;
    const disabled=!link.link_disabled_at;
    const button=element('button',disabled?'온라인 이용 제한':'온라인 이용 복원','button secondary');button.type='button';
